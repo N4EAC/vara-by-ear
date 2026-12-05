@@ -70,6 +70,7 @@ COLOR = False             # set from --color; when on, every line printed is col
 
 
 ON_STEP = None             # called as ON_STEP(done, total, what) at each stage of a decode, when set
+ON_SEED_SCORES = None      # optional live diagnostics: callback(scores, level), no protocol side effects
 
 
 def _step(done, total, what):
@@ -675,7 +676,7 @@ NEXT, PARITY = _trellis()
 NEG = -1.0e30
 
 
-@njit(cache=True)
+@njit(cache=True, nogil=True)
 def _siso(sys_llr, par_llr, prior, nxt, par):
     steps = len(sys_llr)
     alpha = np.full((steps + 1, 8), NEG)
@@ -1001,7 +1002,7 @@ def _skip_permutation(state, n, seen):
     return state
 
 
-@njit(cache=True, parallel=True)
+@njit(cache=True, parallel=True, nogil=True)
 def _score_table_states(sizes, fsk, pilot_at, observed, low_byte, oversample):
     """For every seedable generator state: how many of the 24 pilots of the last
     listed level line up, at the best of the candidate frame positions.
@@ -1086,6 +1087,8 @@ def learn_seeds(x, say, keep=None):
         _step(number - 1, 3, f"finding the seeds: 65,536 candidates against level {number} frames")
         tone, clear = strongest_tone(x, row)
         hits = score_table_states(number, tone, clear)
+        if ON_SEED_SCORES is not None:
+            ON_SEED_SCORES(hits, number)
         if keep is not None:
             keep["hits"], keep["level"] = hits, number            # for the display: how every candidate scored
         best = int(hits.max())
@@ -1783,7 +1786,7 @@ class ControlTrack:
         return 0 < col < len(row) - 1 and row[col - 1:col + 2].max() > 6.0 * np.median(row)
 
 
-@njit(cache=True, parallel=True)
+@njit(cache=True, parallel=True, nogil=True)
 def _window_search(tones, count, first, outside_family_one, first_index_even, allowed):
     best_state = np.full(256, -1, np.int64)
     best_match = np.full(256, -1, np.int64)
@@ -2286,7 +2289,7 @@ def describe_broadcast(source, to, via, text):
     return f"{source} to {to}" + (f" via {','.join(via)}" if via else "") + f": {text.rstrip()}"
 
 
-def read_broadcasts(events):
+def read_broadcasts(events, on_broadcast=None):
     """Adds to each 500 Hz level 1, 2 or 4 data frame that is a block of a broadcast what the broadcast says.
     An object of several blocks is put together and checked; its text goes on the last block's line."""
     held, nibble, last_command, out = None, 0, 2, []
@@ -2322,6 +2325,8 @@ def read_broadcasts(events):
                 note = got and describe_broadcast(*got)
                 if note:
                     last_command = command
+        if note and note != "first block of a longer broadcast" and on_broadcast is not None:
+            on_broadcast(when, got)
         out.append((when, kind, key, with_note(text, f"; {note}") if note else text))
     return out
 
@@ -2962,8 +2967,9 @@ class LiveDecoder:
     caught by the next one. Until the seeds are known, each look first tries to learn
     them from what has been heard so far. Audio may be at any sample rate."""
 
-    def __init__(self, a, rate=48000, seeds=None):
+    def __init__(self, a, rate=48000, seeds=None, on_frame=None):
         self.a, self.rate, self.seeds = a, int(rate), seeds
+        self.on_frame = on_frame
         self.window = int(a.window * self.rate)
         self.hop = max(1, self.window // 2)
         self.heard = np.zeros(0, np.float32)
@@ -2987,6 +2993,8 @@ class LiveDecoder:
             if any(m[0] == kind and abs(m[1] - mark[1]) <= 1 and m[2] == mark[2] for m in self.seen):
                 continue
             self.seen[mark] = True
+            if self.on_frame is not None:
+                self.on_frame(absolute, kind, key, text)
             out.append((absolute, kind, text))
         # Only marks near what can still be decoded are needed to spot a repeat.
         oldest = round((origin / self.rate - 2 * self.a.window) / 0.5)

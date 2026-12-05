@@ -4,3 +4,10 @@ decoded/
 __pycache__/
 *.pyc
 phrases.bin
+.tools/
+.venv/
+target/
+dist/
+.DS_Store
+native/audio-capture
+native/libVaraAudio.dylib

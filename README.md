@@ -30,6 +30,36 @@ KiwiSDR: three stations' beacons. The decoder is given nothing but the audio.
 
 ## 🚀 Quick start
 
+### N4EAC macOS desktop fork
+
+This fork adds a receive-only native macOS application to
+[whatthebaud/vara-by-ear](https://github.com/whatthebaud/vara-by-ear).
+The upstream Python decoder and integrations remain available.
+
+**[Download the macOS release](https://github.com/N4EAC/vara-by-ear/releases/latest)**
+— Apple Silicon, macOS 14.2 or later. The release bundles Python and the decoder
+dependencies; Python, Homebrew, Rust, VARA Modem, and VarAC are not required to run it.
+This first release is an ad-hoc signed, unnotarized preview. See the release notes
+for installation and current limitations.
+
+![VARA by Ear receiving browser audio with live signal views](docs/screenshots/live-dashboard.png)
+
+**[UI panel guide and screenshots](docs/UI-GUIDE.md)** ·
+**[Differences from upstream and release notes](docs/RELEASE-0.1.0-macos.1.md)** ·
+**[Build and audio setup](docs/DESKTOP.md)**
+
+### macOS desktop (receive only)
+
+A compact Rust/egui GUI is available in this checkout. It captures an audio input,
+browser/application audio, system audio, or a recording, and interprets VarAC
+traffic with readable protocol fields and messages. It includes automatic logging,
+callsign colors, appearance settings, and a separate Audio RX setup screen.
+
+See [Desktop setup and usage](docs/DESKTOP.md) for build instructions and the
+current iteration's scope. There are no transmission or automatic reply controls.
+
+### Command line
+
     pip install numpy scipy numba soundfile
     git clone https://github.com/whatthebaud/vara-by-ear
     cd vara-by-ear
