@@ -8,6 +8,30 @@ ditto -x -k "$ZIP" "$CHECK_DIR"
 APP="$CHECK_DIR/VARA by Ear.app"
 codesign --verify --deep --strict "$APP"
 cd "$CHECK_DIR"
+"$APP/Contents/Resources/python/bin/python3.11" -B - "$APP" <<'PY'
+from pathlib import Path
+import re, subprocess, sys
+count = 0
+for path in Path(sys.argv[1]).rglob("*"):
+    if path.is_symlink() or not path.is_file():
+        continue
+    with path.open("rb") as f:
+        magic = f.read(4)
+    if magic != bytes.fromhex("cffaedfe"):
+        continue
+    build = subprocess.check_output(["xcrun", "vtool", "-show-build", str(path)], text=True)
+    version = re.search(r"minos\s+([0-9.]+)", build) or re.search(r"version\s+([0-9.]+)", build)
+    assert version and tuple(map(int, version[1].split(".")[:2])) <= (14, 2), str(path)
+    dependencies = subprocess.check_output(["otool", "-L", str(path)], text=True)
+    identity = subprocess.check_output(["otool", "-D", str(path)], text=True).splitlines()[1:]
+    external = [line.strip() for line in dependencies.splitlines()[1:]
+                if line.strip().startswith("/") and not line.strip().startswith(("/usr/lib/", "/System/"))
+                and line.strip().split(" (")[0] not in identity]
+    assert not external, (str(path), external)
+    count += 1
+assert count >= 3
+print(f"Verified {count} native arm64 binaries: macOS 14.2 or earlier deployment targets; system-only absolute load dependencies")
+PY
 env -u PYTHONPATH -u PYTHONHOME PATH=/usr/bin:/bin \
     "$APP/Contents/Resources/python/bin/python3.11" -B -u \
     "$APP/Contents/Resources/integrations/desktop/worker.py" \

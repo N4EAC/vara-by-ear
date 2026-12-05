@@ -1,0 +1,2 @@
+License notices from https://github.com/emilk/egui/tree/d864655018fcd73f2df629e5df4df04374b89a4b
+Cargo package: egui-winit 0.30.0

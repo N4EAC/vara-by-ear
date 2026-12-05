@@ -1,0 +1,2 @@
+License notices from https://github.com/brendanzab/codespan/tree/fd389a13f5bb6d625b71e2e4694b26e127f393f9
+Cargo package: codespan-reporting 0.11.1

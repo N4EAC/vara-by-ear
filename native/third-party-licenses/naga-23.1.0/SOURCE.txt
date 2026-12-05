@@ -1,0 +1,2 @@
+License notices from https://github.com/gfx-rs/wgpu/tree/9993f5c9eceb91f9bb6b9c5c6994f35f50e5f378
+Cargo package: naga 23.1.0

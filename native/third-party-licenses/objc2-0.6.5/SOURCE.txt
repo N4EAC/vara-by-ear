@@ -1,0 +1,2 @@
+License notices from https://github.com/madsmtm/objc2/tree/d7d2fa23ceaa5e6096c923b081040e5d81b3b9df
+Cargo package: objc2 0.6.5

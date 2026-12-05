@@ -1,0 +1,2 @@
+License notices from https://github.com/emilk/egui/tree/320377e3ca63a298e9485cf79559fb150cffa635
+Cargo package: epaint_default_fonts 0.30.0

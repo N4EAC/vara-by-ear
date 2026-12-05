@@ -1,0 +1,2 @@
+License notices from https://github.com/SSheldon/malloc_buf/tree/d9a3e539642bd90e07df458d226b19cdfa606863
+Cargo package: malloc_buf 0.0.6

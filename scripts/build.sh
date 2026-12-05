@@ -7,14 +7,14 @@ if [ -x .tools/cargo/bin/cargo ]; then
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
 mkdir -p .tools/swift-cache dist
-if [ ! -f native/libVaraAudio.dylib ] || [ native/ProcessAudio.swift -nt native/libVaraAudio.dylib ]; then
-    xcrun swiftc -swift-version 5 -O -emit-library -module-cache-path "$PWD/.tools/swift-cache" native/ProcessAudio.swift -o native/libVaraAudio.dylib
+if [ ! -f native/libVaraAudio.dylib ] || [ native/ProcessAudio.swift -nt native/libVaraAudio.dylib ] || [ scripts/build.sh -nt native/libVaraAudio.dylib ]; then
+    xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.2" -O -emit-library -module-cache-path "$PWD/.tools/swift-cache" native/ProcessAudio.swift -o native/libVaraAudio.dylib
 fi
 xcrun swiftc -O -module-cache-path "$PWD/.tools/swift-cache" native/MakeIcon.swift -o .tools/make-icon
 .tools/make-icon .tools/AppIcon.iconset
 iconutil -c icns .tools/AppIcon.iconset -o .tools/AppIcon.icns
 cp .tools/AppIcon.iconset/icon_256x256@2x.png native/AppIcon.png
-cargo build --release
+MACOSX_DEPLOYMENT_TARGET=14.2 cargo build --release
 APP="${APP_OUTPUT:-dist/VARA by Ear.app}"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/integrations/desktop"
 # Earlier builds allowed Python to modify sealed resources. Never sign those caches.

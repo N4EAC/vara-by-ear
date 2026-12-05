@@ -1,0 +1,2 @@
+License notices from https://github.com/zakarumych/gpu-alloc/tree/7ddd1fe576fcfc503347eb97e476a47581479f22
+Cargo package: gpu-alloc-types 0.3.1

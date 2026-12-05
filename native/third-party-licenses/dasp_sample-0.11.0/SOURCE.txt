@@ -1,0 +1,2 @@
+License notices from https://github.com/rustaudio/sample/tree/97c3bb9b2363c0b46ac1633858bf1054fd02a980
+Cargo package: dasp_sample 0.11.0

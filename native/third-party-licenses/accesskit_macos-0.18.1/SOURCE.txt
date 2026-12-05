@@ -1,0 +1,2 @@
+License notices from https://github.com/AccessKit/accesskit/tree/405d578cdfd8496ee79020d24cfaac8c29a8a48f
+Cargo package: accesskit_macos 0.18.1

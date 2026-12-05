@@ -1,0 +1,2 @@
+License notices from https://github.com/zakarumych/gpu-descriptor/tree/9f2fb9546591322e7b77ee1e79385e01effd85e4
+Cargo package: gpu-descriptor-types 0.2.0

@@ -1,0 +1,2 @@
+License notices from https://github.com/madsmtm/objc2/tree/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2
+Cargo package: block2 0.5.1

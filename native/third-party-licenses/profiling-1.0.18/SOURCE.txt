@@ -1,0 +1,2 @@
+License notices from https://github.com/aclysma/profiling/tree/8271551172eb6fa4cba47369aedd93790c623df9
+Cargo package: profiling 1.0.18
