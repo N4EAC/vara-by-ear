@@ -50,7 +50,7 @@ class SignalTest(unittest.TestCase):
             for index in range(1, 501):
                 analyzer.submit(index * 24000, raw)
             self.assertLess(time.monotonic() - started, 0.5)
-            self.assertLessEqual(analyzer.queue.qsize(), 4)
+            self.assertLessEqual(analyzer.queue.qsize(), 16)
         finally:
             release.set()
             analyzer.finish()

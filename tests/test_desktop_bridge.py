@@ -73,6 +73,23 @@ class BridgeTest(unittest.TestCase):
 
 
 class AudioReaderTest(unittest.TestCase):
+    def test_plots_arrive_before_decoder_batch_and_keep_every_sample(self):
+        read_fd, write_fd = os.pipe()
+        plotted, ready = [], threading.Event()
+        def observe(offset, raw):
+            plotted.append((offset, raw))
+            ready.set()
+        raw = struct.pack("<f", 0.125) * 1024
+        with os.fdopen(read_fd, "rb") as source:
+            reader = worker.AudioPacketReader(source, 48000, on_audio=observe)
+            with os.fdopen(write_fd, "wb", buffering=0) as capture:
+                capture.write(self.packet(0, raw))
+                self.assertTrue(ready.wait(2), "Plots waited for the half-second DSP batch")
+                self.assertEqual(reader.stats()["buffer_seconds"], 0)
+            blocks = list(reader)
+        self.assertEqual(blocks, [(0, raw)])
+        self.assertEqual(plotted, [(0, raw)])
+
     @staticmethod
     def packet(offset, raw):
         return struct.pack("<QI", offset, len(raw)) + raw

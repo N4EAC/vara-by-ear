@@ -39,13 +39,13 @@ The upstream Python decoder and integrations remain available.
 **[Download the macOS release](https://github.com/N4EAC/vara-by-ear/releases/latest)**
 — Apple Silicon, macOS 14.2 or later. The release bundles Python and the decoder
 dependencies; Python, Homebrew, Rust, VARA Modem, and VarAC are not required to run it.
-This first release is an ad-hoc signed, unnotarized preview. See the release notes
+This release is an ad-hoc signed, unnotarized preview. See the release notes
 for installation and current limitations.
 
 ![VARA by Ear receiving browser audio with live signal views](docs/screenshots/live-dashboard.png)
 
 **[UI panel guide and screenshots](docs/UI-GUIDE.md)** ·
-**[Differences from upstream and release notes](docs/RELEASE-0.1.0-macos.1.md)** ·
+**[Latest fixes and release notes](docs/RELEASE-0.1.1-macos.1.md)** ·
 **[Build and audio setup](docs/DESKTOP.md)**
 
 ### macOS desktop (receive only)

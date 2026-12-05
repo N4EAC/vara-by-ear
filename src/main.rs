@@ -1,5 +1,6 @@
 mod app;
 mod audio;
+mod meter;
 mod model;
 mod process_audio;
 mod protocol;

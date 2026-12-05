@@ -10,12 +10,12 @@ class SignalAnalyzer:
     def __init__(self, rate, publish):
         self.rate, self.publish = rate, publish
         self.size = min(32768, max(1024, 1 << math.ceil(math.log2(rate / 12))))
-        self.hop = max(1, rate // 10)
+        self.hop = max(1, rate // 25)
         self.window = np.hanning(self.size).astype(np.float32)
         self.frequencies = np.fft.rfftfreq(self.size, 1 / rate)
         self.max_hz = min(3200.0, rate / 2)
         self.columns = np.linspace(0, self.max_hz, 320)
-        self.queue = queue.Queue(maxsize=4)
+        self.queue = queue.Queue(maxsize=16)
         self.thread = threading.Thread(target=self._run, name="rx-signal-visualization", daemon=True)
         self.thread.start()
 

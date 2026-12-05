@@ -287,11 +287,13 @@ fn run(
         let _ = tx.send(Message::Status(
             "Audio-only capture started in this app; no screen recording".into(),
         ));
+        let mut meter = PeakReporter::new(rate);
         while running.load(Ordering::Relaxed) {
             match tap_rx.recv_timeout(std::time::Duration::from_millis(100)) {
                 Ok((offset, samples)) => {
-                    let peak = samples.iter().fold(0.0f32, |p, s| p.max(s.abs()));
-                    let _ = tx.send(Message::Level(peak));
+                    if let Some(peak) = meter.observe(&samples) {
+                        let _ = tx.send(Message::Level(peak));
+                    }
                     if write_packet(&mut stdin, offset, &samples).is_err() {
                         break;
                     }
@@ -326,7 +328,7 @@ where
     f32: cpal::FromSample<T>,
 {
     let mut offset = 0u64;
-    let mut meter = 0u64;
+    let mut meter = PeakReporter::new(config.sample_rate.0);
     let errors = events.clone();
     device.build_input_stream(
         config,
@@ -337,10 +339,7 @@ where
                 .map(|frame| f32::from_sample(frame[channel]))
                 .collect();
             let count = samples.len() as u64;
-            meter += count;
-            if meter >= 4800 {
-                meter = 0;
-                let peak = samples.iter().fold(0.0f32, |p, s| p.max(s.abs()));
+            if let Some(peak) = meter.observe(&samples) {
                 let _ = events.send(Message::Level(peak));
             }
             let _ = tx.try_send((offset, samples));
@@ -351,4 +350,46 @@ where
         },
         None,
     )
+}
+
+/// Preserve brief peaks while bounding UI messages independently of callback size.
+struct PeakReporter {
+    samples: usize,
+    interval: usize,
+    peak: f32,
+}
+impl PeakReporter {
+    fn new(rate: u32) -> Self {
+        Self {
+            samples: 0,
+            interval: (rate as usize / 30).max(1),
+            peak: 0.0,
+        }
+    }
+    fn observe(&mut self, samples: &[f32]) -> Option<f32> {
+        self.samples += samples.len();
+        self.peak = samples
+            .iter()
+            .fold(self.peak, |peak, sample| peak.max(sample.abs()));
+        if self.samples >= self.interval {
+            self.samples = 0;
+            Some(std::mem::take(&mut self.peak))
+        } else {
+            None
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn meter_preserves_short_peaks_without_flooding_ui() {
+        for rate in [8000, 48000, 96000] {
+            let mut meter = PeakReporter::new(rate);
+            assert_eq!(meter.observe(&[0.9]), None);
+            let zeros = vec![0.0; rate as usize / 30];
+            assert_eq!(meter.observe(&zeros), Some(0.9));
+            assert_eq!(meter.observe(&zeros), Some(0.0));
+        }
+    }
 }

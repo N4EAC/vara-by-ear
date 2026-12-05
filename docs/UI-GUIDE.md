@@ -12,8 +12,10 @@ The app only receives: it never acknowledges, replies, keys a radio, or transmit
 **Appearance…** configures the monospaced font and traffic colors.
 **Live signals** hides or reveals the signal desk, leaving reception running.
 **Export log…** writes the persistent traffic history as JSON Lines;
-**Open logs** opens the local log directory. The RX meter shows input amplitude;
-CLIP means the samples are near full scale, not that decoding succeeded.
+**Open logs** opens the local log directory. The RX meter uses a −60 to 0 dBFS scale, so quiet radio audio stays visible.
+It has a fast attack, a slow release, and a held-peak line. RX CLIP remains
+visible for one second after samples approach full scale. This measures input
+level, not decoding success. The same meter appears in Audio RX setup.
 
 ## Waterfall
 
@@ -26,8 +28,10 @@ RF signal-strength meter.
 
 ## Spectrum
 
-The blue curve shows the latest FFT spectrum, with frequency aligned to the
-waterfall. Peak and RMS values use dBFS; they are audio-level measurements,
+The blue curve follows incoming FFT measurements with a short visual smoothing
+filter, with frequency aligned to the waterfall. The spectrum/waterfall analysis
+updates about 25 times per second and the running UI repaints at about 30 Hz.
+The numerical peak/RMS readouts remain unsmoothed measurements. Peak and RMS values use dBFS; they are audio-level measurements,
 not SNR. The frequency selector offers Wide (0–3200 Hz) or 500/2300/2750 Hz views
 around 1500 Hz. **Changing this selector only zooms the plots.** Select decoding
 bandwidth separately in Audio RX; the default searches all three supported widths.

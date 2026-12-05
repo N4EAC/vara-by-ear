@@ -25,7 +25,7 @@ pub struct App {
     status: String,
     log_error: Option<String>,
     rx_error: Option<String>,
-    level: f32,
+    meter: crate::meter::InputMeter,
     rx_buffer_seconds: f64,
     decode_ratio: f64,
     follow: bool,
@@ -65,7 +65,7 @@ impl App {
             status: "Ready · receive only".into(),
             log_error: error,
             rx_error: None,
-            level: 0.0,
+            meter: crate::meter::InputMeter::default(),
             rx_buffer_seconds: 0.0,
             decode_ratio: 0.0,
             follow: true,
@@ -160,6 +160,7 @@ impl App {
         self.decode_ratio = 0.0;
         self.parser = Parser::default();
         self.signals = SignalDesk::default();
+        self.meter = crate::meter::InputMeter::default();
         self.session = Some(audio::start(self.settings.rx.clone(), self.sender.clone()));
         self.status = "Starting receiver…".into();
         self.push(Event::system(format!("RX started: {}", self.source_name())));
@@ -175,10 +176,10 @@ impl App {
                         w.kind.as_str(),
                         "signal" | "frame_info" | "seed_scores" | "seed_status" | "decode_stage"
                     ) {
-                        let recording = self.settings.rx.mode == "Recording";
+                        let recording = self.settings.rx.mode == "Recording" && w.kind == "signal";
                         self.signals.ingest(&w.kind, w.telemetry, w.timestamp);
                         if recording {
-                            self.level = self.signals.input_level();
+                            self.meter.observe(self.signals.input_level());
                         }
                         continue;
                     }
@@ -209,7 +210,7 @@ impl App {
                     event.kind = "ERROR".into();
                     self.push(event);
                 }
-                Message::Level(level) => self.level = level,
+                Message::Level(level) => self.meter.observe(level),
                 Message::Devices(devices) => self.devices = devices,
             }
         }
@@ -336,7 +337,7 @@ impl App {
                 });
             });
             if running {ui.label("Stop RX to change the audio source.");}
-            ui.add(egui::ProgressBar::new(self.level.min(1.0)).text(if self.level>=0.99{"CLIPPING"}else{"Input level"}));
+            self.meter.show(ui, ui.available_width());
             if ui.button("Save settings").clicked(){self.save();}
         });
         self.audio_open = open;
@@ -390,7 +391,11 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll();
-        ctx.request_repaint_after(Duration::from_millis(100));
+        let running = self.running();
+        let dt = ctx.input(|i| i.stable_dt);
+        self.meter.advance(dt, running);
+        self.signals.animate(dt);
+        ctx.request_repaint_after(Duration::from_millis(if running { 33 } else { 100 }));
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("VARA by Ear").strong());
@@ -461,15 +466,7 @@ impl eframe::App for App {
                     egui::Label::new(format!("Source: {label}")).truncate(),
                 )
                 .on_hover_text(source);
-                ui.add(
-                    egui::ProgressBar::new(self.level.min(1.0))
-                        .desired_width(110.0)
-                        .text(if self.level >= 0.99 {
-                            "CLIP"
-                        } else {
-                            "RX level"
-                        }),
-                );
+                self.meter.show(ui, 120.0);
             });
         });
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {

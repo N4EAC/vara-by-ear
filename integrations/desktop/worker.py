@@ -147,6 +147,8 @@ class AudioPacketReader:
         self.buffered_samples = self.peak_samples = self.received_samples = 0
         self.error, self.done = None, False
         self.on_audio = on_audio
+        self.batch, self.batch_origin = bytearray(), 0
+        self.plot_batch, self.plot_origin = bytearray(), 0
         self.started_at = time.time()
         self.thread = threading.Thread(target=self._run, name="rx-audio-reader", daemon=True)
         self.thread.start()
@@ -162,8 +164,6 @@ class AudioPacketReader:
             self.buffered_samples += count
             self.peak_samples = max(self.peak_samples, self.buffered_samples)
             self.condition.notify()
-        if self.on_audio is not None:
-            self.on_audio(offset, bytes(raw))
 
     def _run(self):
         try:
@@ -176,36 +176,55 @@ class AudioPacketReader:
                 self.done = True
                 self.condition.notify_all()
 
+    def _receive(self, offset, raw):
+        with self.condition:
+            self.received_samples += len(raw) // 4
+        # Plots receive 20 ms chunks before the decoder's half-second coalescing.
+        # This callback only submits to the disposable analysis queue.
+        if self.on_audio is not None:
+            if self.plot_batch and offset != self.plot_origin + len(self.plot_batch) // 4:
+                self._flush_plot()
+            if not self.plot_batch:
+                self.plot_origin = offset
+            self.plot_batch.extend(raw)
+            if len(self.plot_batch) // 4 >= max(1, self.rate // 50):
+                self._flush_plot()
+        if self.batch and offset != self.batch_origin + len(self.batch) // 4:
+            self._enqueue(self.batch_origin, self.batch)
+            self.batch.clear()
+        if not self.batch:
+            self.batch_origin = offset
+        self.batch.extend(raw)
+        if len(self.batch) // 4 >= self.batch_samples:
+            self._enqueue(self.batch_origin, self.batch)
+            self.batch.clear()
+
+    def _flush_plot(self):
+        if self.plot_batch and self.on_audio is not None:
+            self.on_audio(self.plot_origin, bytes(self.plot_batch))
+        self.plot_batch.clear()
+
+    def _flush(self):
+        self._flush_plot()
+        if self.batch:
+            self._enqueue(self.batch_origin, self.batch)
+            self.batch.clear()
+
     def _read(self):
-        batch, origin = bytearray(), 0
-        try:
-            while True:
-                head = read_exact(self.source, 12)
-                if not head:
-                    break
-                if len(head) != 12:
-                    raise ValueError("Truncated audio packet header")
-                offset, size = struct.unpack("<QI", head)
-                if size == 0 or size > self.rate * 4 * 10 or size % 4:
-                    raise ValueError("Invalid audio packet size")
-                raw = read_exact(self.source, size)
-                if len(raw) != size:
-                    raise ValueError("Truncated audio packet")
-                with self.condition:
-                    self.received_samples += size // 4
-                if batch and offset != origin + len(batch) // 4:
-                    self._enqueue(origin, batch)
-                    batch.clear()
-                if not batch:
-                    origin = offset
-                batch.extend(raw)
-                if len(batch) // 4 >= self.batch_samples:
-                    self._enqueue(origin, batch)
-                    batch.clear()
-            if batch:
-                self._enqueue(origin, batch)
-        except Exception:
-            raise
+        while True:
+            head = read_exact(self.source, 12)
+            if not head:
+                break
+            if len(head) != 12:
+                raise ValueError("Truncated audio packet header")
+            offset, size = struct.unpack("<QI", head)
+            if size == 0 or size > self.rate * 4 * 10 or size % 4:
+                raise ValueError("Invalid audio packet size")
+            raw = read_exact(self.source, size)
+            if len(raw) != size:
+                raise ValueError("Truncated audio packet")
+            self._receive(offset, raw)
+        self._flush()
 
     def __iter__(self):
         while True:
@@ -235,16 +254,15 @@ class RecordingReader(AudioPacketReader):
     def _read(self):
         offset = 0
         with self.recording:
-            for block in self.recording.blocks(blocksize=self.rate // 2, dtype="float32", always_2d=True):
+            for block in self.recording.blocks(blocksize=max(1, self.rate // 50), dtype="float32", always_2d=True):
                 if self.realtime:
                     delay = self.started_at + offset / self.rate - time.time()
                     if delay > 0:
                         time.sleep(delay)
                 raw = block[:, 0].astype("<f4").tobytes()
-                with self.condition:
-                    self.received_samples += len(block)
-                self._enqueue(offset, raw)
+                self._receive(offset, raw)
                 offset += len(block)
+            self._flush()
 
 
 def main():

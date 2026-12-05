@@ -2,7 +2,7 @@
 # Exercise an extracted download using only its own runtime and a fresh cache.
 set -eu
 cd "$(dirname "$0")/.."
-ZIP="${1:-dist/VARA-by-Ear-0.1.0-macos.1-macOS-arm64.zip}"
+ZIP="${1:-dist/VARA-by-Ear-0.1.1-macos.1-macOS-arm64.zip}"
 CHECK_DIR=$(mktemp -d /private/tmp/vara-release-check.XXXXXX)
 ditto -x -k "$ZIP" "$CHECK_DIR"
 APP="$CHECK_DIR/VARA by Ear.app"

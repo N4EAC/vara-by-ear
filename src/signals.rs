@@ -106,6 +106,7 @@ pub struct SignalDesk {
     seeds: SeedStatus,
     texture: Option<TextureHandle>,
     dirty: bool,
+    spectrum_db: Vec<f32>,
     last_signal: Option<Instant>,
     total_frames: usize,
 }
@@ -119,6 +120,7 @@ impl Default for SignalDesk {
             seeds: SeedStatus::default(),
             texture: None,
             dirty: true,
+            spectrum_db: Vec::new(),
             last_signal: None,
             total_frames: 0,
         }
@@ -132,7 +134,7 @@ impl SignalDesk {
                 if let Ok(row) = serde_json::from_value::<SignalRow>(value) {
                     if row.bins_db.len() == 320 && row.max_hz > 0.0 {
                         self.rows.push_back(row);
-                        while self.rows.len() > 600 {
+                        while self.rows.len() > 1500 {
                             self.rows.pop_front();
                         }
                         self.last_signal = Some(Instant::now());
@@ -168,6 +170,18 @@ impl SignalDesk {
             _ => return false,
         }
         true
+    }
+    pub fn animate(&mut self, dt: f32) {
+        if let Some(row) = self.rows.back() {
+            if self.spectrum_db.is_empty() || row.discontinuity {
+                self.spectrum_db.clone_from(&row.bins_db);
+            } else {
+                for (shown, measured) in self.spectrum_db.iter_mut().zip(&row.bins_db) {
+                    let tau = if measured > shown { 0.035 } else { 0.10 };
+                    *shown += (*measured - *shown) * (1.0 - (-dt.clamp(0.001, 0.1) / tau).exp());
+                }
+            }
+        }
     }
     pub fn input_level(&self) -> f32 {
         self.rows.back().map(|r| r.level).unwrap_or(0.0)
@@ -304,10 +318,10 @@ impl SignalDesk {
         changed
     }
     fn waterfall(&mut self, ui: &mut egui::Ui, settings: &PanelSettings, lo: f32, hi: f32) {
-        let height = 180;
+        let height = 600;
         if self.dirty || self.texture.is_none() {
             let mut image = egui::ColorImage::new([320, height], BACK);
-            let visible = self.rows.len().min(600);
+            let visible = self.rows.len().min(1500);
             for y in 0..height {
                 if visible == 0 {
                     break;
@@ -376,8 +390,8 @@ impl SignalDesk {
         let rect = chart(ui, 58.0);
         grid(ui, rect, 3);
         if let Some(row) = self.rows.back() {
-            let points: Vec<_> = row
-                .bins_db
+            let points: Vec<_> = self
+                .spectrum_db
                 .iter()
                 .enumerate()
                 .filter_map(|(i, db)| {
@@ -760,11 +774,11 @@ mod tests {
     #[test]
     fn live_histories_are_bounded_and_frame_fields_remain_measured() {
         let mut desk = SignalDesk::default();
-        for i in 0..650 {
+        for i in 0..1650 {
             desk.ingest("signal",serde_json::json!({"audio_time_s":i as f64/10.0,"max_hz":3200.0,"bins_db":vec![-80.0;320]}),0.0);
             desk.ingest("frame_info",serde_json::json!({"audio_time_s":i,"frame_kind":"data","bandwidth":500,"level":2,"quality":0.875,"crc_ok":true}),i as f64);
         }
-        assert_eq!(desk.rows.len(), 600);
+        assert_eq!(desk.rows.len(), 1500);
         assert_eq!(desk.frames.len(), 512);
         assert_eq!(desk.frames.back().unwrap().quality, Some(0.875));
         assert_eq!(desk.frames.back().unwrap().offset_hz, None);

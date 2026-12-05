@@ -30,7 +30,7 @@ running setup if the Python 3.11 executable has another path.
 
 **`scripts/build.sh` makes a local development build.** The app embeds the decoder scripts,
 lessons, recording, and native capture library, but points to this checkout's
-`.venv/bin/python`. Keep the checkout in place. A portable, notarized release
+`.venv/bin/python`. Keep the checkout in place. A self-contained release
 with an embedded Python runtime is produced separately by `scripts/package-release.sh`.
 That script downloads a checksum-pinned CPython runtime from Astral's
 python-build-standalone releases, installs the pinned wheels, signs nested
@@ -39,7 +39,8 @@ and writes the Apple Silicon ZIP and SHA256SUMS.txt under `dist/`.
 It does not notarize the application. GitHub release downloads are self-contained.
 
 See the [illustrated panel guide](UI-GUIDE.md) and
-[release notes and upstream comparison](RELEASE-0.1.0-macos.1.md).
+[latest release notes](RELEASE-0.1.1-macos.1.md) and
+[original upstream comparison](RELEASE-0.1.0-macos.1.md).
 
 ## Audio RX
 
@@ -104,7 +105,7 @@ reported. The app retains all selected bandwidths while buffering.
 
 **Live signals** opens the integrated signal desk above the traffic log:
 
-- Waterfall and spectrum update from incoming audio at approximately 10 Hz,
+- Waterfall and spectrum update from incoming audio at approximately 25 Hz,
   with a 60-second waterfall history and a dBFS spectrum scale.
 - Tone trace follows the strongest detected tone over 30 seconds; it is an
   audio measurement, not a decoded modulation or station identifier.
