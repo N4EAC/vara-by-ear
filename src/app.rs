@@ -7,7 +7,7 @@ use crate::{
 };
 use egui::{Color32, FontFamily, FontId, RichText};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     sync::{atomic::Ordering, mpsc},
     time::Duration,
 };
@@ -37,6 +37,8 @@ pub struct App {
     selected: Option<Event>,
     received: usize,
     signals: SignalDesk,
+    traffic_layout: HashMap<String, std::sync::Arc<egui::Galley>>,
+    traffic_width: f32,
 }
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -77,11 +79,14 @@ impl App {
             selected: None,
             received,
             signals: SignalDesk::default(),
+            traffic_layout: HashMap::new(),
+            traffic_width: 0.0,
         };
         app.apply_style(&cc.egui_ctx);
         app
     }
     fn apply_style(&mut self, ctx: &egui::Context) {
+        self.traffic_layout.clear();
         let mut fonts = egui::FontDefinitions::default();
         let path = &self.settings.appearance.font_path;
         if !path.is_empty() {
@@ -128,7 +133,9 @@ impl App {
         self.received += 1;
         self.events.push_back(event);
         while self.events.len() > 10000 {
-            self.events.pop_front();
+            if let Some(expired) = self.events.pop_front() {
+                self.traffic_layout.remove(&expired.id);
+            }
         }
     }
     fn source_name(&self) -> String {
@@ -343,49 +350,7 @@ impl App {
         self.audio_open = open;
     }
     fn rich(&self, text: &str, color: Color32) -> egui::text::LayoutJob {
-        let mut job = egui::text::LayoutJob::default();
-        let font = FontId::new(self.settings.appearance.size, FontFamily::Monospace);
-        let mut at = 0;
-        for found in callsign_re().find_iter(text) {
-            let token = found.as_str().as_bytes();
-            // Six-character Maidenhead locators can resemble callsigns.
-            if token.len() == 6
-                && token[0..2].iter().all(|b| (b'A'..=b'R').contains(b))
-                && token[2..4].iter().all(u8::is_ascii_digit)
-                && token[4..6].iter().all(|b| (b'A'..=b'X').contains(b))
-            {
-                continue;
-            }
-            job.append(
-                &text[at..found.start()],
-                0.0,
-                egui::TextFormat {
-                    font_id: font.clone(),
-                    color,
-                    ..Default::default()
-                },
-            );
-            job.append(
-                found.as_str(),
-                0.0,
-                egui::TextFormat {
-                    font_id: font.clone(),
-                    color: self.settings.appearance.callsign,
-                    ..Default::default()
-                },
-            );
-            at = found.end();
-        }
-        job.append(
-            &text[at..],
-            0.0,
-            egui::TextFormat {
-                font_id: font,
-                color,
-                ..Default::default()
-            },
-        );
-        job
+        rich_text(&self.settings.appearance, text, color)
     }
 }
 impl eframe::App for App {
@@ -505,6 +470,7 @@ impl eframe::App for App {
                     .clicked()
                 {
                     self.events.clear();
+                    self.traffic_layout.clear();
                     self.selected = None;
                 }
             });
@@ -640,18 +606,70 @@ impl eframe::App for App {
             if visible.is_empty() {
                 ui.label("Waiting for received traffic. Choose an audio source, then Start RX.");
             }
-            let row_height = self.settings.appearance.size + 8.0;
+            let min_height = self.settings.appearance.size + 8.0;
             let mut selected = None;
             let scroll = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .stick_to_bottom(self.follow)
-                .show_rows(ui, row_height, visible.len(), |ui, rows| {
-                    for index in rows {
-                        let e = visible[index];
-                        let color = self.settings.appearance.color(&e.kind);
-                        ui.horizontal(|ui| {
-                            for ((text, width), color) in
-                                [e.clock(), e.kind.clone(), e.from.clone(), e.to.clone()]
+                .show_viewport(ui, |ui, viewport| {
+                    let spacing = ui.spacing().item_spacing;
+                    let message_width =
+                        (ui.available_width() - widths.iter().sum::<f32>() - spacing.x * 4.0)
+                            .max(1.0)
+                            .floor();
+                    if self.traffic_width != message_width {
+                        self.traffic_layout.clear();
+                        self.traffic_width = message_width;
+                    }
+                    // Cache measured wrapped layouts, then paint only rows in the viewport.
+                    // Unlike fixed-height show_rows, this preserves complete multi-line text.
+                    let mut offsets = Vec::with_capacity(visible.len() + 1);
+                    offsets.push(0.0);
+                    for event in &visible {
+                        if !self.traffic_layout.contains_key(&event.id) {
+                            let mut job = rich_text(
+                                &self.settings.appearance,
+                                &event.message,
+                                self.settings.appearance.color(&event.kind),
+                            );
+                            job.wrap.max_width = message_width;
+                            let galley = ui.fonts(|fonts| fonts.layout_job(job));
+                            self.traffic_layout.insert(event.id.clone(), galley);
+                        }
+                        let height = self.traffic_layout[&event.id].size().y.max(min_height);
+                        offsets.push(offsets.last().unwrap() + height + spacing.y);
+                    }
+                    let total = (offsets.last().copied().unwrap_or(0.0) - spacing.y).max(0.0);
+                    ui.set_height(total);
+                    let first = offsets
+                        .partition_point(|y| *y < viewport.min.y)
+                        .saturating_sub(1);
+                    let end = offsets
+                        .partition_point(|y| *y <= viewport.max.y)
+                        .min(visible.len());
+                    let origin = ui.max_rect().left_top();
+                    for index in first..end {
+                        let event = visible[index];
+                        let color = self.settings.appearance.color(&event.kind);
+                        let rect = egui::Rect::from_min_size(
+                            origin + egui::vec2(0.0, offsets[index]),
+                            egui::vec2(
+                                ui.available_width(),
+                                offsets[index + 1] - offsets[index] - spacing.y,
+                            ),
+                        );
+                        ui.push_id(&event.id, |ui| {
+                            ui.allocate_new_ui(
+                                egui::UiBuilder::new()
+                                    .max_rect(rect)
+                                    .layout(egui::Layout::left_to_right(egui::Align::Min)),
+                                |ui| {
+                                    for ((text, width), color) in [
+                                        event.clock(),
+                                        event.kind.clone(),
+                                        event.from.clone(),
+                                        event.to.clone(),
+                                    ]
                                     .into_iter()
                                     .zip(widths)
                                     .zip([
@@ -659,28 +677,34 @@ impl eframe::App for App {
                                         color,
                                         self.settings.appearance.callsign,
                                         self.settings.appearance.callsign,
-                                    ])
-                            {
-                                let response = ui.add_sized(
-                                    [width, row_height],
-                                    egui::Label::new(RichText::new(text).color(color))
-                                        .truncate()
-                                        .sense(egui::Sense::click()),
-                                );
-                                if response.clicked() {
-                                    selected = Some(e.clone());
-                                }
-                            }
-                            let response = ui.add(
-                                egui::Label::new(self.rich(&e.message.replace('\n', " / "), color))
-                                    .truncate()
-                                    .sense(egui::Sense::click()),
-                            );
-                            if response.clicked() {
-                                selected = Some(e.clone());
-                            }
-                            response.on_hover_text(
-                                "Click to view the complete message and original payload",
+                                    ]) {
+                                        if ui
+                                            .add_sized(
+                                                [width, min_height],
+                                                egui::Label::new(RichText::new(text).color(color))
+                                                    .truncate()
+                                                    .sense(egui::Sense::click()),
+                                            )
+                                            .clicked()
+                                        {
+                                            selected = Some(event.clone());
+                                        }
+                                    }
+                                    if ui
+                                        .add(
+                                            egui::Label::new(
+                                                self.traffic_layout[&event.id].clone(),
+                                            )
+                                            .sense(egui::Sense::click()),
+                                        )
+                                        .on_hover_text(
+                                            "Click to inspect the original received payload",
+                                        )
+                                        .clicked()
+                                    {
+                                        selected = Some(event.clone());
+                                    }
+                                },
                             );
                         });
                     }
@@ -709,4 +733,54 @@ impl eframe::App for App {
         }
         self.save();
     }
+}
+
+fn rich_text(
+    appearance: &crate::model::Appearance,
+    text: &str,
+    color: Color32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let font = FontId::new(appearance.size, FontFamily::Monospace);
+    let mut at = 0;
+    for found in callsign_re().find_iter(text) {
+        let token = found.as_str().as_bytes();
+        // Six-character Maidenhead locators can resemble callsigns.
+        if token.len() == 6
+            && token[0..2].iter().all(|b| (b'A'..=b'R').contains(b))
+            && token[2..4].iter().all(u8::is_ascii_digit)
+            && token[4..6].iter().all(|b| (b'A'..=b'X').contains(b))
+        {
+            continue;
+        }
+        job.append(
+            &text[at..found.start()],
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color,
+                ..Default::default()
+            },
+        );
+        job.append(
+            found.as_str(),
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color: appearance.callsign,
+                ..Default::default()
+            },
+        );
+        at = found.end();
+    }
+    job.append(
+        &text[at..],
+        0.0,
+        egui::TextFormat {
+            font_id: font,
+            color,
+            ..Default::default()
+        },
+    );
+    job
 }

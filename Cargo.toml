@@ -1,6 +1,6 @@
 [package]
 name = "vara-by-ear"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Receive-only VARA HF and VarAC audio monitor for macOS"
 license = "MIT"

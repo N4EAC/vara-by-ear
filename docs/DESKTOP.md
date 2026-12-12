@@ -39,7 +39,7 @@ and writes the Apple Silicon ZIP and SHA256SUMS.txt under `dist/`.
 It does not notarize the application. GitHub release downloads are self-contained.
 
 See the [illustrated panel guide](UI-GUIDE.md) and
-[latest release notes](RELEASE-0.1.1-macos.1.md) and
+[latest release notes](RELEASE-0.1.2-macos.1.md) and
 [original upstream comparison](RELEASE-0.1.0-macos.1.md).
 
 ## Audio RX

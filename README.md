@@ -45,7 +45,7 @@ for installation and current limitations.
 ![VARA by Ear receiving browser audio with live signal views](docs/screenshots/live-dashboard.png)
 
 **[UI panel guide and screenshots](docs/UI-GUIDE.md)** ·
-**[Latest fixes and release notes](docs/RELEASE-0.1.1-macos.1.md)** ·
+**[Latest fixes and release notes](docs/RELEASE-0.1.2-macos.1.md)** ·
 **[Build and audio setup](docs/DESKTOP.md)**
 
 ### macOS desktop (receive only)

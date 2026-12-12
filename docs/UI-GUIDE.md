@@ -83,6 +83,9 @@ Learning needs suitable tone-shift frames; it cannot complete from arbitrary aud
 ## Traffic table and frame monitor
 
 The main table shows UTC, type, source, destination, and readable VarAC text.
+Messages wrap to the available column width, and rows grow to show the complete
+text. Received line breaks are preserved. Resizing the window or changing the
+font size reflows the messages; callsign colors and click-to-inspect remain available.
 Advanced beacons expand locator and service bits into names such as Email
 gateway, AI gateway, BBS, scanning, and rank. Callsigns use a separate color.
 Pathfinder requests/replies and supported connected-message tags receive readable

@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 [ "$(uname -m)" = arm64 ] || { echo 'Build this release on Apple Silicon.' >&2; exit 1; }
-VERSION=0.1.1-macos.1
+VERSION=0.1.2-macos.1
 ARCHIVE=cpython-3.11.18+20261201-aarch64-apple-darwin-install_only_stripped.tar.gz
 SHA256=8397e5fe7591681a0634ecaf77667dd0ed318929ffbe7c913551f4983d16c9e2
 RUNTIME="$PWD/.tools/release-runtime"
